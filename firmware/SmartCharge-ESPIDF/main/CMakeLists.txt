@@ -1,0 +1,24 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "drivers/relay_driver.c"
+        "drivers/button_driver.c"
+        "drivers/led_driver.c"
+        "drivers/current_sensor.c"
+        "drivers/solar_driver.c"
+        "managers/power_manager.c"
+        "managers/interface_manager.c"
+        "managers/solar_manager.c"
+        "services/iot_service.c"
+        "services/mqtt_service.c"
+    INCLUDE_DIRS "."
+    REQUIRES
+        driver
+        esp_wifi
+        esp_http_client
+        mqtt
+        nvs_flash
+        esp_netif
+        esp_event
+        json
+)
