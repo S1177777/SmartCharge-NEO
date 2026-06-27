@@ -1,0 +1,118 @@
+/*
+ * SmartCharge NEO — nRF52840-DK 引脚映射
+ *
+ * ESP32 → nRF52840-DK 对照：
+ *   继电器主    GPIO25 → P0.13 (LED1，调试借用)
+ *   继电器风扇  GPIO26 → P0.14 (LED2)
+ *   按键        GPIO27 → P0.11 (Button1 / sw0，已在板 dts 定义)
+ *   LED (PWM)   GPIO14 → P0.13 / PWM0 CH0
+ *   ACS712 ADC  GPIO35 → P0.02 (AIN0)
+ *   RS485 TX    GPIO17 → P0.08 (UART1 TX)
+ *   RS485 RX    GPIO16 → P0.06 (UART1 RX)
+ *   RS485 DE    GPIO4  → P0.07
+ *
+ * 注意：P0.13 在调试阶段同时用于继电器 GPIO 和 PWM LED；
+ *       生产时请将 LED 改到独立引脚（如 P0.15）。
+ */
+
+/ {
+	aliases {
+		relay-main = &relay_main_node;
+		relay-fan  = &relay_fan_node;
+		rs485-de   = &rs485_de_node;
+		/* led-status 使用 PWM，见下方 pwm_led0 */
+	};
+
+	relay_main_node: relay-main {
+		compatible = "gpio-leds";
+		gpios = <&gpio0 13 GPIO_ACTIVE_HIGH>;
+		label = "RELAY_MAIN";
+	};
+
+	relay_fan_node: relay-fan {
+		compatible = "gpio-leds";
+		gpios = <&gpio0 14 GPIO_ACTIVE_HIGH>;
+		label = "RELAY_FAN";
+	};
+
+	rs485_de_node: rs485-de {
+		compatible = "gpio-leds";
+		gpios = <&gpio0 7 GPIO_ACTIVE_HIGH>;
+		label = "RS485_DE";
+	};
+
+	/* PWM LED：呼吸效果，绑定 PWM0 CH0 → P0.13 */
+	pwmleds {
+		compatible = "pwm-leds";
+		pwm_led0: pwm-led-0 {
+			pwms = <&pwm0 0 PWM_MSEC(20) PWM_POLARITY_NORMAL>;
+			label = "STATUS_LED";
+		};
+	};
+};
+
+/* PWM0 输出引脚 → P0.13 */
+&pinctrl {
+	pwm0_default_alt: pwm0_default_alt {
+		group1 {
+			psels = <NRF_PSEL(PWM_OUT0, 0, 13)>;
+		};
+	};
+	pwm0_sleep_alt: pwm0_sleep_alt {
+		group1 {
+			psels = <NRF_PSEL(PWM_OUT0, 0, 13)>;
+			low-power-enable;
+		};
+	};
+
+	/* UART1 → RS485 Modbus */
+	uart1_default_alt: uart1_default_alt {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, 0, 8)>;
+		};
+		group2 {
+			psels = <NRF_PSEL(UART_RX, 0, 6)>;
+			bias-pull-up;
+		};
+	};
+	uart1_sleep_alt: uart1_sleep_alt {
+		group1 {
+			psels = <NRF_PSEL(UART_TX, 0, 8)>,
+			        <NRF_PSEL(UART_RX, 0, 6)>;
+			low-power-enable;
+		};
+	};
+};
+
+&pwm0 {
+	status = "okay";
+	pinctrl-0 = <&pwm0_default_alt>;
+	pinctrl-1 = <&pwm0_sleep_alt>;
+	pinctrl-names = "default", "sleep";
+};
+
+/* SAADC 通道 0 → AIN0 (P0.02)，用于 ACS712 */
+&adc {
+	status = "okay";
+	#address-cells = <1>;
+	#size-cells = <0>;
+
+	channel@0 {
+		reg = <0>;
+		zephyr,gain            = "ADC_GAIN_1_6";
+		zephyr,reference       = "ADC_REF_INTERNAL";
+		zephyr,acquisition-time = <ADC_ACQ_TIME_DEFAULT>;
+		zephyr,input-positive  = <NRF_SAADC_AIN0>;
+		zephyr,resolution      = <12>;
+		zephyr,oversampling    = <8>;
+	};
+};
+
+/* UART1 → RS485 Modbus RTU */
+&uart1 {
+	status = "okay";
+	current-speed = <115200>;
+	pinctrl-0 = <&uart1_default_alt>;
+	pinctrl-1 = <&uart1_sleep_alt>;
+	pinctrl-names = "default", "sleep";
+};
